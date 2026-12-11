@@ -8,10 +8,10 @@ load_dotenv()
 # Load from Streamlit secrets if available (cloud deployment)
 for key in ["GROQ_API_KEY", "TAVILY_API_KEY", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"]:
     try:
-        val = st.secrets.get(key, "")
+        val = st.secrets[key]
         if val:
             os.environ[key] = val
-    except Exception:
+    except (KeyError, FileNotFoundError):
         pass
 
 st.set_page_config(
