@@ -1,0 +1,9 @@
+langchain
+langchain-groq
+langchain-openai
+langchain-community
+tavily-python
+python-dotenv
+requests
+streamlit
+reportlab

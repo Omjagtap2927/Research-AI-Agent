@@ -1,0 +1,16 @@
+# Secret keys - NEVER push these
+.env
+.streamlit/secrets.toml
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Output files
+output_brief.md
+output_script.md
+*.pdf
+
+# VS Code
+.vscode/
