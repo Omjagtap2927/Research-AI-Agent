@@ -12,8 +12,6 @@ from prompts import (
 
 load_dotenv()
 
-llm = ChatGroq(model="qwen/qwen3.8-27b", temperature=0.1)
-
 DOMAIN_BASE_SCORES = {
     "arxiv": 9,
     "semantic_scholar": 9,
@@ -22,6 +20,10 @@ DOMAIN_BASE_SCORES = {
     "hackernews": 4,
     "tavily": 5,
 }
+
+
+def _llm():
+    return ChatGroq(model="qwen/qwen3.8-27b", temperature=0.1)
 
 
 def _parse_json(text: str):
@@ -41,10 +43,9 @@ def score_credibility(doc: dict) -> float:
         snippet=doc.get("content", "")[:300],
     )
     try:
-        resp = llm.invoke([HumanMessage(content=prompt)]).content
+        resp = _llm().invoke([HumanMessage(content=prompt)]).content
         parsed = _parse_json(resp)
         if parsed and "score" in parsed:
-            # blend domain base score with LLM score
             return round((base + float(parsed["score"])) / 2, 1)
     except Exception:
         pass
@@ -58,7 +59,7 @@ def extract_claims(doc: dict, source_id: int) -> list[dict]:
         text=doc.get("content", "")[:1000],
     )
     try:
-        resp = llm.invoke([HumanMessage(content=prompt)]).content
+        resp = _llm().invoke([HumanMessage(content=prompt)]).content
         parsed = _parse_json(resp)
         if isinstance(parsed, list):
             return parsed
@@ -73,7 +74,7 @@ def cross_verify(topic: str, all_claims: list[dict]) -> str:
         for c in all_claims
     )
     prompt = CROSS_VERIFY_PROMPT.format(topic=topic, claims=claims_text)
-    return llm.invoke([HumanMessage(content=prompt)]).content
+    return _llm().invoke([HumanMessage(content=prompt)]).content
 
 
 def hallucination_check(output: str, citation_registry_text: str) -> dict:
@@ -82,7 +83,7 @@ def hallucination_check(output: str, citation_registry_text: str) -> dict:
         citation_registry=citation_registry_text,
     )
     try:
-        resp = llm.invoke([HumanMessage(content=prompt)]).content
+        resp = _llm().invoke([HumanMessage(content=prompt)]).content
         parsed = _parse_json(resp)
         if parsed:
             return parsed
@@ -92,15 +93,8 @@ def hallucination_check(output: str, citation_registry_text: str) -> dict:
 
 
 def run_verification(topic: str, docs: list[dict], registry) -> tuple[str, list[dict]]:
-    """
-    Full verification pipeline:
-    1. Score credibility of each doc
-    2. Extract claims from high-credibility docs
-    3. Cross-verify claims
-    Returns (cross_verify_report, all_claims)
-    """
     all_claims = []
-    for doc in docs[:5]:  # only top 5 docs
+    for doc in docs[:5]:
         cid = registry._url_to_id.get(doc["url"])
         if not cid:
             continue
@@ -110,5 +104,5 @@ def run_verification(topic: str, docs: list[dict], registry) -> tuple[str, list[
             claims = extract_claims(doc, cid)
             all_claims.extend(claims)
 
-    report = cross_verify(topic, all_claims[:10])  # max 10 claims
+    report = cross_verify(topic, all_claims[:10])
     return report, all_claims

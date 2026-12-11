@@ -16,7 +16,10 @@ from prompts import (
 )
 
 load_dotenv()
-llm = ChatGroq(model="qwen/qwen3.8-27b", temperature=0.3)
+
+
+def _llm():
+    return ChatGroq(model="qwen/qwen3.8-27b", temperature=0.3)
 
 
 def _parse_json(text: str):
@@ -32,7 +35,7 @@ def _parse_json(text: str):
 
 def decompose_topic(topic: str) -> list[dict]:
     prompt = SUB_QUERY_DECOMPOSITION_PROMPT.format(topic=topic)
-    resp = llm.invoke([HumanMessage(content=prompt)]).content
+    resp = _llm().invoke([HumanMessage(content=prompt)]).content
     queries = _parse_json(resp)
     return queries if isinstance(queries, list) else []
 
@@ -73,7 +76,7 @@ def show_research_plan(queries: list[dict]) -> list[dict]:
 def iterative_deepen(topic: str, docs: list[dict], registry: CitationRegistry) -> list[dict]:
     summary = build_results_summary(docs[:8], registry)
     prompt = KNOWLEDGE_GAP_PROMPT.format(topic=topic, results_summary=summary)
-    resp = llm.invoke([HumanMessage(content=prompt)]).content
+    resp = _llm().invoke([HumanMessage(content=prompt)]).content
     parsed = _parse_json(resp)
 
     if not parsed or "follow_up_queries" not in parsed:
@@ -113,7 +116,7 @@ def synthesize(topic: str, verified_research: str, registry: CitationRegistry, o
             verified_research=verified_research,
             citation_registry=citation_text,
         )
-    return llm.invoke([HumanMessage(content=prompt)]).content
+    return _llm().invoke([HumanMessage(content=prompt)]).content
 
 
 # ─── STEP 5: Hallucination Check ────────────────────────────────────────────
@@ -153,7 +156,7 @@ def deep_dive(topic: str, claim: str, existing_context: str, registry: CitationR
         existing_context=existing_context[:1000],
         new_results=new_summary,
     )
-    result = llm.invoke([HumanMessage(content=prompt)]).content
+    result = _llm().invoke([HumanMessage(content=prompt)]).content
     print("\n" + "="*60)
     print("🔬 DEEP DIVE RESULT")
     print("="*60)
