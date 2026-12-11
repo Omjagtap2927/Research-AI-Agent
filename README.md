@@ -2,7 +2,7 @@
 
 > Enter any topic. Get a fully cited, fact-checked executive brief or video script — sourced from academic papers, news, Reddit, and Hacker News — in minutes.
 
-**Live Demo → [research-ai-agent.streamlit.app](https://research-ai-agent.streamlit.app)**
+**Live Demo → ([https://research-ai-agent.streamlit.app](https://research-ai-by-omj.streamlit.app/))**
 
 ---
 
