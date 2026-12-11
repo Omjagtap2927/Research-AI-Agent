@@ -222,7 +222,7 @@ if st.session_state.stage == "input":
     with col1:
         topic = st.text_input("", placeholder="Enter any research topic — e.g. 'Quantum Computing', 'CRISPR Gene Editing'...", label_visibility="collapsed")
     with col2:
-        fmt = st.selectbox("", ["Executive Brief", "Video Script"], label_visibility="collapsed")
+        fmt = st.selectbox("", ["Executive Brief", "Video Script", "Research Paper"], label_visibility="collapsed")
 
     col_a, col_b, col_c = st.columns(3)
     with col_a:
@@ -231,7 +231,7 @@ if st.session_state.stage == "input":
                 st.error("Please enter a topic.")
             else:
                 st.session_state.topic = topic
-                st.session_state.output_format = "brief" if fmt == "Executive Brief" else "script"
+                st.session_state.output_format = "brief" if fmt == "Executive Brief" else ("paper" if fmt == "Research Paper" else "script")
                 st.session_state.stage = "plan"
                 st.rerun()
 
@@ -391,7 +391,8 @@ elif st.session_state.stage == "verifying":
 
 # ─── STAGE: SYNTHESIZING ──────────────────────────────────────────────────────
 elif st.session_state.stage == "synthesizing":
-    fmt_label = "Executive Brief" if st.session_state.output_format == "brief" else "Video Script"
+    fmt_label = "Executive Brief" if st.session_state.output_format == "brief" else ("Research Paper" if st.session_state.output_format == "paper" else "Video Script")
+
     st.markdown(f"### ✍️ Synthesizing {fmt_label}...")
 
     progress = st.progress(0)
@@ -432,7 +433,7 @@ elif st.session_state.stage == "synthesizing":
 
 # ─── STAGE: DONE ──────────────────────────────────────────────────────────────
 elif st.session_state.stage == "done":
-    fmt_label = "Executive Brief" if st.session_state.output_format == "brief" else "Video Script"
+    fmt_label = "Executive Brief" if st.session_state.output_format == "brief" else ("Research Paper" if st.session_state.output_format == "paper" else "Video Script")
 
     st.markdown(f"## ✅ {fmt_label} — *{st.session_state.topic}*")
 
@@ -461,8 +462,8 @@ elif st.session_state.stage == "done":
                 use_container_width=True
             )
         with col2:
-            other_fmt = "script" if st.session_state.output_format == "brief" else "brief"
-            other_label = "Video Script" if other_fmt == "script" else "Executive Brief"
+            other_fmt = "script" if st.session_state.output_format == "brief" else ("paper" if st.session_state.output_format == "script" else "brief")
+            other_label = {"brief": "Executive Brief", "script": "Video Script", "paper": "Research Paper"}[other_fmt]
             if st.button(f"🔄 Regenerate as {other_label}", use_container_width=True):
                 st.session_state.output_format = other_fmt
                 st.session_state.stage = "synthesizing"

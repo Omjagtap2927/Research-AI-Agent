@@ -3,10 +3,10 @@ You are a research strategist. Break the following broad topic into 5 targeted s
 
 Topic: "{topic}"
 
-Angles to cover: historical context, technical mechanics, recent developments, controversies, future outlook.
+Angles to cover: historical context & background, technical mechanisms & methodology, recent developments (last 2 years), controversies & limitations, future directions & implications.
 
 Return ONLY a JSON array of objects, each with:
-- "query": the search string
+- "query": the search string (be specific, use academic terminology)
 - "angle": which angle it covers
 - "source_type": one of ["academic", "news", "sentiment", "general"]
 
@@ -97,7 +97,7 @@ Return JSON:
 """
 
 EXECUTIVE_BRIEF_PROMPT = """
-You are an expert research analyst. Write an executive brief on "{topic}" using ONLY the verified research below.
+You are an expert research analyst. Write a comprehensive executive brief on "{topic}" using ONLY the verified research below.
 
 Verified Research & Citations:
 {verified_research}
@@ -105,34 +105,45 @@ Verified Research & Citations:
 Citation Registry:
 {citation_registry}
 
-Required format:
-## TL;DR
-(2-3 sentences max)
+Required format — write every section in full detail:
+
+## Abstract
+A standalone 150-200 word summary covering: background, objective, key findings, and main conclusion.
+
+## Keywords
+4-6 specific terms separated by commas.
+
+## Introduction
+Establish context (2-3 paragraphs): what is known, what the research gap is, and what this brief addresses. Cite sources inline [N].
 
 ## Key Findings
-- Finding 1 [1][2]
-- Finding 2 [3]
-(every bullet must have at least one inline citation)
+Present each major finding with full detail — include statistics, percentages, sample sizes, dates where available. Every finding must have at least one inline citation [N].
 
-## Evidence Breakdown
-For each key finding: methodology used, sample size if applicable, confidence level
+## Methodology Overview
+How was the evidence gathered? What study designs, data sources, or analytical approaches were used across the cited sources?
+
+## Discussion
+Interpret the findings. How do they answer the research question? Compare with prior work. Note limitations of the evidence.
 
 ## Conflicting Perspectives
-(quote conflicts verbatim with citations, do not average them out)
+Where sources disagree, quote both sides verbatim with citations. Do not average out conflicts.
+
+## Conclusion & Implications
+Main takeaway and practical significance. What should practitioners, policymakers, or researchers do with this information?
 
 ## Open Questions
-(what remains unresolved or under-researched)
+What remains unresolved, under-researched, or contested?
 
-## Sources
+## References
 [1] Title — URL
 [2] Title — URL
 ...
 
-Keep under 800 words. Be factual. Never invent citations.
+Be thorough and factual. Never invent citations. Minimum 600 words.
 """
 
 VIDEO_SCRIPT_PROMPT = """
-You are a professional scriptwriter. Adapt the verified research on "{topic}" into a video script.
+You are a professional scriptwriter. Adapt the verified research on "{topic}" into a detailed video script.
 
 Verified Research & Citations:
 {verified_research}
@@ -141,15 +152,77 @@ Citation Registry:
 {citation_registry}
 
 Required format:
-[HOOK] (15 sec) — Provocative question or surprising statistic with source
-[INTRO] — What this video covers and why it matters now
-[SECTION 1: Context] — Background, cite as "According to [source name]"
-[SECTION 2: Key Finding] — Main insight, evidence, B-roll cue: [VISUAL: ...]
-[SECTION 3: Controversy] — Present conflicting views fairly, name both sides
-[SECTION 4: Implications] — So what? Real-world impact
-[OUTRO] — Key takeaway + call to action
+[HOOK] (15 sec) — Provocative question or surprising statistic with source name
+[INTRO] — What this video covers and why it matters now (30 sec)
+[SECTION 1: Background & Context] — Historical context, how we got here. Cite as "According to [source name]"
+[SECTION 2: How It Works] — Technical mechanics explained simply. Include [VISUAL: ...] cues
+[SECTION 3: Key Findings] — Main insights with specific data points, statistics, named sources
+[SECTION 4: Controversy & Debate] — Present conflicting views fairly, quote both sides
+[SECTION 5: Real-World Impact] — Applications, case studies, who is affected and how
+[OUTRO] — Key takeaway, open questions, call to action
 
-Spoken-word style. Attribute every major claim to a named source. Target 4-5 minutes.
+Spoken-word style. Attribute every major claim to a named source. Target 5-6 minutes.
+"""
+
+RESEARCH_PAPER_PROMPT = """
+You are an academic research writer. Write a full structured research paper on "{topic}" using ONLY the verified research and sources below.
+
+Verified Research & Citations:
+{verified_research}
+
+Citation Registry:
+{citation_registry}
+
+Write every section in full — do not skip or abbreviate any section:
+
+# {topic}
+
+## Abstract
+150-250 words. Cover: background, objective, methods used in cited studies, key results, main conclusion.
+
+## Keywords
+5-6 specific academic terms, comma-separated.
+
+## 1. Introduction
+- Background and context of the topic (what is already known)
+- Identification of the research gap
+- Statement of the research objective or question
+- Brief overview of the paper structure
+Cite all claims inline [N].
+
+## 2. Methodology
+- Study designs used across the cited sources (RCT, cohort, meta-analysis, etc.)
+- Data sources, databases, or materials used
+- Analytical or statistical techniques mentioned
+- Any inclusion/exclusion criteria noted in the sources
+
+## 3. Results
+- Present findings objectively with specific numbers, percentages, p-values, effect sizes where available
+- Use sub-sections for distinct findings
+- Every result must cite its source [N]
+- Do not interpret here — just report what the sources found
+
+## 4. Discussion
+- Interpret what the results mean in context
+- Compare findings with prior literature cited
+- Explain agreements and contradictions between sources
+- Note limitations of the evidence base
+- Suggest directions for future research
+
+## 5. Conclusion
+- Summarize the main finding in 2-3 sentences
+- State the broader significance and practical implications
+
+## Acknowledgments
+Note the data sources used: arXiv, Semantic Scholar, news sources, community discussions.
+
+## References
+List every cited source:
+[1] Title — URL
+[2] Title — URL
+...
+
+Be thorough, factual, and academic in tone. Never invent data or citations. Minimum 800 words.
 """
 
 DEEP_DIVE_PROMPT = """
@@ -163,11 +236,13 @@ Existing context:
 New search results on this specific claim:
 {new_results}
 
-Provide:
-1. Deeper explanation of this specific claim
-2. Additional evidence found (with source IDs)
-3. Any nuance or caveats not in the original research
-4. Updated verdict: SUPPORTED / PARTIALLY SUPPORTED / CONTRADICTED / INSUFFICIENT EVIDENCE
+Provide a detailed analysis:
+1. Full explanation of this claim with supporting evidence [N]
+2. Methodology behind the evidence (how was this determined?)
+3. Quantitative details — statistics, sample sizes, dates if available
+4. Nuance and caveats not in the original research
+5. Conflicting evidence if any exists
+6. Updated verdict: SUPPORTED / PARTIALLY SUPPORTED / CONTRADICTED / INSUFFICIENT EVIDENCE
 
 Cite every statement with [source_id].
 """

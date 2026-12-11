@@ -14,6 +14,7 @@ from prompts import (
     KNOWLEDGE_GAP_PROMPT,
     EXECUTIVE_BRIEF_PROMPT,
     VIDEO_SCRIPT_PROMPT,
+    RESEARCH_PAPER_PROMPT,
     DEEP_DIVE_PROMPT,
 )
 
@@ -119,9 +120,15 @@ def iterative_deepen(topic: str, docs: list[dict], registry: CitationRegistry) -
 # ─── STEP 4: Synthesis ───────────────────────────────────────────────────────
 
 def synthesize(topic: str, verified_research: str, registry: CitationRegistry, output_format: str) -> str:
-    citation_text = registry.format_for_prompt()[:800]
+    citation_text = registry.format_for_prompt()[:1200]
     if output_format == "brief":
         prompt = EXECUTIVE_BRIEF_PROMPT.format(
+            topic=topic,
+            verified_research=verified_research,
+            citation_registry=citation_text,
+        )
+    elif output_format == "paper":
+        prompt = RESEARCH_PAPER_PROMPT.format(
             topic=topic,
             verified_research=verified_research,
             citation_registry=citation_text,
@@ -211,14 +218,12 @@ def run_agent(topic: str, output_format: str = "brief") -> str:
     print(f"   Total after deepening: {len(docs)} documents.")
 
     # 5. Build citation-tracked summary — strict 1500 char limit per doc, top 6 docs only
-    results_summary = build_results_summary(docs[:6], registry)
+    results_summary = build_results_summary(docs[:8], registry)
 
     # 6. Claim extraction + cross-verification + credibility scoring
-    print("\n⚖️  Extracting claims and cross-verifying...")
     verification_report, _ = run_verification(topic, docs, registry)
 
-    # Hard cap: keep total under ~1500 tokens for synthesis
-    verified_research = f"{results_summary[:2000]}\n\n--- VERIFICATION REPORT ---\n{verification_report[:800]}"
+    verified_research = f"{results_summary[:3500]}\n\n--- VERIFICATION REPORT ---\n{verification_report[:1200]}"
 
     # 7. Synthesize output
     fmt_label = "executive brief" if output_format == "brief" else "video script"

@@ -80,6 +80,6 @@ def build_results_summary(docs: list[dict], registry: CitationRegistry) -> str:
         cleaned = clean_content(doc.get("content", ""))[:600]
         lines.append(
             f"[{cid}] ({doc.get('source_type','?')}) "
-            f"{doc.get('title','')}\n{cleaned[:200]}"
+            f"{doc.get('title','')}\n{cleaned[:600]}"
         )
     return "\n\n".join(lines)
