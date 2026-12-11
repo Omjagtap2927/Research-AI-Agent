@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Omjagtap2927
+# Copyright (c) 2026 Omkar Mahesh Jahtap (https://github.com/Omjagtap2927)
 # SPDX-License-Identifier: MIT
 
 import streamlit as st
