@@ -1,8 +1,10 @@
 import os
 import json
+import time
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage
+from groq import RateLimitError
 
 from sources import route_and_search
 from memory import CitationRegistry, deduplicate, build_results_summary
@@ -21,8 +23,19 @@ load_dotenv()
 def _llm():
     key = os.environ.get("GROQ_API_KEY", "")
     if not key:
-        raise ValueError("GROQ_API_KEY is not set. Add it in the sidebar or Streamlit Cloud secrets.")
+        raise ValueError("GROQ_API_KEY is not set. Add it in Streamlit Cloud secrets.")
     return ChatGroq(model="qwen/qwen3.8-27b", temperature=0.3, api_key=key)
+
+
+def _invoke(prompt: str, retries: int = 3) -> str:
+    for attempt in range(retries):
+        try:
+            return _llm().invoke([HumanMessage(content=prompt)]).content
+        except RateLimitError:
+            if attempt < retries - 1:
+                time.sleep(20 * (attempt + 1))
+            else:
+                raise
 
 
 def _parse_json(text: str):
@@ -38,7 +51,7 @@ def _parse_json(text: str):
 
 def decompose_topic(topic: str) -> list[dict]:
     prompt = SUB_QUERY_DECOMPOSITION_PROMPT.format(topic=topic)
-    resp = _llm().invoke([HumanMessage(content=prompt)]).content
+    resp = _invoke(prompt)
     queries = _parse_json(resp)
     return queries if isinstance(queries, list) else []
 
@@ -79,7 +92,7 @@ def show_research_plan(queries: list[dict]) -> list[dict]:
 def iterative_deepen(topic: str, docs: list[dict], registry: CitationRegistry) -> list[dict]:
     summary = build_results_summary(docs[:8], registry)
     prompt = KNOWLEDGE_GAP_PROMPT.format(topic=topic, results_summary=summary)
-    resp = _llm().invoke([HumanMessage(content=prompt)]).content
+    resp = _invoke(prompt)
     parsed = _parse_json(resp)
 
     if not parsed or "follow_up_queries" not in parsed:
@@ -119,7 +132,7 @@ def synthesize(topic: str, verified_research: str, registry: CitationRegistry, o
             verified_research=verified_research,
             citation_registry=citation_text,
         )
-    return _llm().invoke([HumanMessage(content=prompt)]).content
+    return _invoke(prompt)
 
 
 # ─── STEP 5: Hallucination Check ────────────────────────────────────────────
@@ -159,7 +172,7 @@ def deep_dive(topic: str, claim: str, existing_context: str, registry: CitationR
         existing_context=existing_context[:1000],
         new_results=new_summary,
     )
-    result = _llm().invoke([HumanMessage(content=prompt)]).content
+    result = _invoke(prompt)
     print("\n" + "="*60)
     print("🔬 DEEP DIVE RESULT")
     print("="*60)

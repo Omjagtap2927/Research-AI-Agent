@@ -1,16 +1,9 @@
 SUB_QUERY_DECOMPOSITION_PROMPT = """
-You are a research strategist. Break the following broad topic into 7-10 targeted search queries that cover distinct angles.
+You are a research strategist. Break the following broad topic into 5 targeted search queries covering distinct angles.
 
 Topic: "{topic}"
 
-Required angles to cover (use all that apply):
-- Historical context & origins
-- Technical mechanics & how it works
-- Recent developments (last 12 months)
-- Controversies & criticisms
-- Real-world applications & case studies
-- Expert consensus vs. dissenting views
-- Future outlook & open questions
+Angles to cover: historical context, technical mechanics, recent developments, controversies, future outlook.
 
 Return ONLY a JSON array of objects, each with:
 - "query": the search string

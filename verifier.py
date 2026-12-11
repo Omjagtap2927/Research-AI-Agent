@@ -1,8 +1,10 @@
 import json
 import os
+import time
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage
+from groq import RateLimitError
 from prompts import (
     CLAIM_EXTRACTION_PROMPT,
     CREDIBILITY_SCORE_PROMPT,
@@ -25,8 +27,19 @@ DOMAIN_BASE_SCORES = {
 def _llm():
     key = os.environ.get("GROQ_API_KEY", "")
     if not key:
-        raise ValueError("GROQ_API_KEY is not set. Add it in the sidebar or Streamlit Cloud secrets.")
+        raise ValueError("GROQ_API_KEY is not set. Add it in Streamlit Cloud secrets.")
     return ChatGroq(model="qwen/qwen3.8-27b", temperature=0.1, api_key=key)
+
+
+def _invoke(prompt: str, retries: int = 3) -> str:
+    for attempt in range(retries):
+        try:
+            return _llm().invoke([HumanMessage(content=prompt)]).content
+        except RateLimitError:
+            if attempt < retries - 1:
+                time.sleep(20 * (attempt + 1))
+            else:
+                raise
 
 
 def _parse_json(text: str):
@@ -46,7 +59,7 @@ def score_credibility(doc: dict) -> float:
         snippet=doc.get("content", "")[:300],
     )
     try:
-        resp = _llm().invoke([HumanMessage(content=prompt)]).content
+        resp = _invoke(prompt)
         parsed = _parse_json(resp)
         if parsed and "score" in parsed:
             return round((base + float(parsed["score"])) / 2, 1)
@@ -62,7 +75,7 @@ def extract_claims(doc: dict, source_id: int) -> list[dict]:
         text=doc.get("content", "")[:1000],
     )
     try:
-        resp = _llm().invoke([HumanMessage(content=prompt)]).content
+        resp = _invoke(prompt)
         parsed = _parse_json(resp)
         if isinstance(parsed, list):
             return parsed
@@ -77,7 +90,7 @@ def cross_verify(topic: str, all_claims: list[dict]) -> str:
         for c in all_claims
     )
     prompt = CROSS_VERIFY_PROMPT.format(topic=topic, claims=claims_text)
-    return _llm().invoke([HumanMessage(content=prompt)]).content
+    return _invoke(prompt)
 
 
 def hallucination_check(output: str, citation_registry_text: str) -> dict:
@@ -86,7 +99,7 @@ def hallucination_check(output: str, citation_registry_text: str) -> dict:
         citation_registry=citation_registry_text,
     )
     try:
-        resp = _llm().invoke([HumanMessage(content=prompt)]).content
+        resp = _invoke(prompt)
         parsed = _parse_json(resp)
         if parsed:
             return parsed
