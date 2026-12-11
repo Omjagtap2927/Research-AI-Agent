@@ -516,11 +516,6 @@ elif st.session_state.stage == "done":
         with col2:
             recipient_email = st.text_input("📧 Email Address", placeholder="e.g. john@example.com")
 
-        gmail_addr = st.text_input("📤 Your Gmail (sender)", value=os.getenv("GMAIL_ADDRESS", ""), placeholder="yourname@gmail.com")
-        gmail_pass = st.text_input("🔑 Gmail App Password", value=os.getenv("GMAIL_APP_PASSWORD", ""), type="password", placeholder="16-character app password")
-
-        st.caption("ℹ️ Use a Gmail App Password — get one at myaccount.google.com → Security → 2-Step Verification → App Passwords")
-
         col_pdf, col_send = st.columns(2)
 
         with col_pdf:
@@ -551,11 +546,7 @@ elif st.session_state.stage == "done":
                     st.error("Please enter recipient name.")
                 elif not recipient_email or "@" not in recipient_email:
                     st.error("Please enter a valid email address.")
-                elif not gmail_addr or not gmail_pass:
-                    st.error("Please enter your Gmail address and App Password.")
                 else:
-                    os.environ["GMAIL_ADDRESS"] = gmail_addr
-                    os.environ["GMAIL_APP_PASSWORD"] = gmail_pass
                     with st.spinner(f"Generating PDF and sending to {recipient_email}..."):
                         from pdf_generator import generate_pdf
                         from email_sender import send_research_email
