@@ -9,22 +9,22 @@ tavily = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
 
 def search_academic(query: str) -> list[dict]:
     results = []
+    query_words = [w.lower() for w in query.split() if len(w) > 3]
 
-    # arXiv — search title AND abstract specifically
+    # arXiv — search key terms in title OR abstract
     try:
         url = "http://export.arxiv.org/api/query"
-        # Use title+abstract search for precision, not 'all' which includes unrelated fields
-        arxiv_query = f'ti:"{query}" OR abs:"{query}"'
-        resp = requests.get(url, params={"search_query": arxiv_query, "max_results": 3, "sortBy": "relevance"}, timeout=10)
+        # Build query from individual key words joined with AND for precision
+        key_terms = " AND ".join(f'all:{w}' for w in query_words[:5])
+        resp = requests.get(url, params={"search_query": key_terms, "max_results": 5, "sortBy": "relevance"}, timeout=10)
         root = ET.fromstring(resp.text)
         ns = {"atom": "http://www.w3.org/2005/Atom"}
         for entry in root.findall("atom:entry", ns):
             title = entry.find("atom:title", ns).text.strip()
             summary = (entry.find("atom:summary", ns).text or "").strip()
-            # Only include if query words appear in title or summary
-            query_words = [w.lower() for w in query.split() if len(w) > 3]
             combined = (title + " " + summary).lower()
-            if sum(1 for w in query_words if w in combined) >= max(1, len(query_words) // 2):
+            # Require at least 2 query words to match
+            if sum(1 for w in query_words if w in combined) >= min(2, len(query_words)):
                 results.append({
                     "title": title,
                     "url": entry.find("atom:id", ns).text.strip(),
@@ -35,15 +35,18 @@ def search_academic(query: str) -> list[dict]:
     except Exception:
         pass
 
-    # Semantic Scholar
+    # Semantic Scholar — best for CS/AI topics
     try:
         resp = requests.get(
             "https://api.semanticscholar.org/graph/v1/paper/search",
-            params={"query": query, "limit": 3, "fields": "title,abstract,url,year"},
+            params={"query": query, "limit": 5, "fields": "title,abstract,url,year"},
             timeout=10
         )
         for p in resp.json().get("data", []):
-            if p.get("abstract"):
+            if not p.get("abstract"):
+                continue
+            combined = (p["title"] + " " + p["abstract"]).lower()
+            if sum(1 for w in query_words if w in combined) >= min(2, len(query_words)):
                 results.append({
                     "title": p["title"],
                     "url": p.get("url", f"https://www.semanticscholar.org/paper/{p['paperId']}"),

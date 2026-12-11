@@ -111,9 +111,11 @@ def hallucination_check(output: str, citation_registry_text: str) -> dict:
 def run_verification(topic: str, docs: list[dict], registry) -> tuple[str, list[dict]]:
     topic_words = [w.lower() for w in topic.split() if len(w) > 3]
     all_claims = []
-    for doc in docs[:5]:
+    for doc in docs[:8]:
         doc_text = (doc.get("title", "") + " " + doc.get("content", "")).lower()
-        if sum(1 for w in topic_words if w in doc_text) < max(1, len(topic_words) // 2):
+        match_count = sum(1 for w in topic_words if w in doc_text)
+        # Accept doc if at least 1 topic word matches
+        if match_count < 1:
             continue
         cid = registry._url_to_id.get(doc["url"])
         if not cid:
