@@ -137,12 +137,22 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
     color: #e2e8f0 !important;
     border-radius: 10px !important;
 }
+
+.history-card {
+    background: #0d0d1a;
+    border: 1px solid #ffffff10;
+    border-radius: 10px;
+    padding: 0.7rem 1rem;
+    margin-bottom: 0.5rem;
+}
+.history-topic { color: #a78bfa; font-size: 0.85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.history-meta  { color: #4a5568; font-size: 0.72rem; margin-top: 2px; }
 </style>
 """, unsafe_allow_html=True)
 
 
 # ─── Session State ────────────────────────────────────────────────────────────
-for key, default in {
+DEFAULT_STATE = {
     "stage": "input",
     "queries": [],
     "docs": [],
@@ -153,15 +163,44 @@ for key, default in {
     "topic": "",
     "chat_history": [],
     "metrics": {},
-}.items():
+    "search_history": [],  # list of {topic, output_format, output, metrics}
+}
+for key, default in DEFAULT_STATE.items():
     if key not in st.session_state:
         st.session_state[key] = default
+
+
+def reset_research_state():
+    """Fully wipe all research state except search_history."""
+    for key, default in DEFAULT_STATE.items():
+        if key != "search_history":
+            st.session_state[key] = default if not isinstance(default, list) else []
+            if key == "metrics":
+                st.session_state[key] = {}
+            elif key == "registry":
+                st.session_state[key] = None
+            elif key == "stage":
+                st.session_state[key] = "input"
 
 
 # ─── Sidebar ─────────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown("### ⚙️ Research AI Agent")
-    st.markdown("---")
+
+    if st.session_state.stage != "input":
+        if st.button("➕ New Research", use_container_width=True):
+            # Save current completed research to history before resetting
+            if st.session_state.stage == "done" and st.session_state.output:
+                fmt_labels = {"brief": "Executive Brief", "script": "Video Script", "paper": "Research Paper"}
+                st.session_state.search_history.insert(0, {
+                    "topic": st.session_state.topic,
+                    "output_format": fmt_labels.get(st.session_state.output_format, "Brief"),
+                    "output": st.session_state.output,
+                    "docs": st.session_state.metrics.get("docs", 0),
+                    "queries": st.session_state.metrics.get("queries", 0),
+                })
+            reset_research_state()
+            st.rerun()
 
     st.markdown("---")
     st.markdown("### 📊 Pipeline Steps")
@@ -205,6 +244,26 @@ with st.sidebar:
         with col2:
             st.markdown(f'<div class="metric-card"><div class="metric-num">{m.get("queries",0)}</div><div class="metric-label">Queries</div></div>', unsafe_allow_html=True)
 
+    # ─── Search History ───────────────────────────────────────────────────────
+    if st.session_state.search_history:
+        st.markdown("---")
+        st.markdown("### 📜 Search History")
+        for i, h in enumerate(st.session_state.search_history[:10]):
+            st.markdown(f"""
+            <div class="history-card">
+                <div class="history-topic">🔍 {h['topic']}</div>
+                <div class="history-meta">{h['output_format']} &middot; {h['docs']} sources &middot; {h['queries']} queries</div>
+            </div>""", unsafe_allow_html=True)
+            if st.button("View", key=f"hist_{i}", use_container_width=True):
+                # Restore this history entry as current output
+                reset_research_state()
+                st.session_state.topic = h["topic"]
+                st.session_state.output = h["output"]
+                st.session_state.output_format = {"Executive Brief": "brief", "Video Script": "script", "Research Paper": "paper"}.get(h["output_format"], "brief")
+                st.session_state.metrics = {"docs": h["docs"], "queries": h["queries"]}
+                st.session_state.stage = "done"
+                st.rerun()
+
 
 # ─── Hero ─────────────────────────────────────────────────────────────────────
 st.markdown("""
@@ -230,6 +289,7 @@ if st.session_state.stage == "input":
             if not topic:
                 st.error("Please enter a topic.")
             else:
+                reset_research_state()
                 st.session_state.topic = topic
                 st.session_state.output_format = "brief" if fmt == "Executive Brief" else ("paper" if fmt == "Research Paper" else "script")
                 st.session_state.stage = "plan"
@@ -242,6 +302,7 @@ if st.session_state.stage == "input":
     for i, ex in enumerate(examples):
         with cols[i % 3]:
             if st.button(ex, use_container_width=True, key=f"ex_{i}"):
+                reset_research_state()
                 st.session_state.topic = ex
                 st.session_state.output_format = "brief"
                 st.session_state.stage = "plan"
@@ -573,7 +634,13 @@ elif st.session_state.stage == "done":
 
     st.markdown("---")
     if st.button("🔄 Start New Research", use_container_width=True):
-        for key in ["stage", "queries", "docs", "registry", "verified_research", "output", "chat_history", "metrics"]:
-            st.session_state[key] = {"stage": "input", "queries": [], "docs": [], "registry": None,
-                                      "verified_research": "", "output": "", "chat_history": [], "metrics": {}}.get(key, [] if key in ["queries","docs","chat_history"] else ({} if key == "metrics" else (None if key == "registry" else ("input" if key == "stage" else ""))))
+        fmt_labels = {"brief": "Executive Brief", "script": "Video Script", "paper": "Research Paper"}
+        st.session_state.search_history.insert(0, {
+            "topic": st.session_state.topic,
+            "output_format": fmt_labels.get(st.session_state.output_format, "Brief"),
+            "output": st.session_state.output,
+            "docs": st.session_state.metrics.get("docs", 0),
+            "queries": st.session_state.metrics.get("queries", 0),
+        })
+        reset_research_state()
         st.rerun()
