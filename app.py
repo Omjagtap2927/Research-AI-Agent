@@ -163,14 +163,6 @@ with st.sidebar:
     st.markdown("### ⚙️ Research AI Agent")
     st.markdown("---")
 
-    groq_key = st.text_input("Groq API Key", value=os.getenv("GROQ_API_KEY", ""), type="password")
-    tavily_key = st.text_input("Tavily API Key", value=os.getenv("TAVILY_API_KEY", ""), type="password")
-
-    if groq_key:
-        os.environ["GROQ_API_KEY"] = groq_key
-    if tavily_key:
-        os.environ["TAVILY_API_KEY"] = tavily_key
-
     st.markdown("---")
     st.markdown("### 📊 Pipeline Steps")
 
@@ -237,8 +229,6 @@ if st.session_state.stage == "input":
         if st.button("🚀 Start Research", use_container_width=True):
             if not topic:
                 st.error("Please enter a topic.")
-            elif not os.getenv("GROQ_API_KEY") or not os.getenv("TAVILY_API_KEY"):
-                st.error("Add your API keys in the sidebar first.")
             else:
                 st.session_state.topic = topic
                 st.session_state.output_format = "brief" if fmt == "Executive Brief" else "script"
