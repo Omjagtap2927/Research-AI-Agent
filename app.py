@@ -403,10 +403,13 @@ elif st.session_state.stage == "searching":
         t = d.get("source_type", "general")
         source_types[t] = source_types.get(t, 0) + 1
 
-    cols = st.columns(len(source_types))
-    for i, (stype, count) in enumerate(source_types.items()):
-        with cols[i]:
-            st.markdown(f'<div class="metric-card"><div class="metric-num">{count}</div><div class="metric-label">{stype.upper()}</div></div>', unsafe_allow_html=True)
+    if source_types:
+        cols = st.columns(len(source_types))
+        for i, (stype, count) in enumerate(source_types.items()):
+            with cols[i]:
+                st.markdown(f'<div class="metric-card"><div class="metric-num">{count}</div><div class="metric-label">{stype.upper()}</div></div>', unsafe_allow_html=True)
+    else:
+        st.warning("No sources found. Try a different topic or check your Tavily API key.")
 
     st.session_state.stage = "verifying"
     import time; time.sleep(1)
