@@ -23,7 +23,10 @@ DOMAIN_BASE_SCORES = {
 
 
 def _llm():
-    return ChatGroq(model="qwen/qwen3.8-27b", temperature=0.1)
+    key = os.environ.get("GROQ_API_KEY", "")
+    if not key:
+        raise ValueError("GROQ_API_KEY is not set. Add it in the sidebar or Streamlit Cloud secrets.")
+    return ChatGroq(model="qwen/qwen3.8-27b", temperature=0.1, api_key=key)
 
 
 def _parse_json(text: str):
