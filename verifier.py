@@ -109,8 +109,13 @@ def hallucination_check(output: str, citation_registry_text: str) -> dict:
 
 
 def run_verification(topic: str, docs: list[dict], registry) -> tuple[str, list[dict]]:
+    topic_words = set(topic.lower().split())
     all_claims = []
     for doc in docs[:5]:
+        # Skip docs with zero overlap with the topic
+        doc_text = (doc.get("title", "") + " " + doc.get("content", "")).lower()
+        if not any(w in doc_text for w in topic_words if len(w) > 3):
+            continue
         cid = registry._url_to_id.get(doc["url"])
         if not cid:
             continue

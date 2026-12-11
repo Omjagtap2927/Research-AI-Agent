@@ -63,17 +63,20 @@ Return JSON: {{"score": <number>, "reason": "<one sentence>"}}
 CROSS_VERIFY_PROMPT = """
 You are a critical fact-checker analyzing claims about "{topic}".
 
+CRITICAL: Only analyze claims that are directly relevant to "{topic}". Discard any claims that are clearly about a different, unrelated topic.
+
 Claims with source IDs:
 {claims}
 
 Tasks:
-1. CONSENSUS: Claims corroborated by 2+ independent sources (list source IDs)
-2. CONFLICTS: Claims where sources explicitly disagree — quote both sides verbatim with source IDs
-3. UNVERIFIED: Claims appearing in only one source with no corroboration
+1. CONSENSUS: Claims about "{topic}" corroborated by 2+ independent sources (list source IDs)
+2. CONFLICTS: Claims about "{topic}" where sources explicitly disagree — quote both sides verbatim with source IDs
+3. UNVERIFIED: Claims about "{topic}" appearing in only one source with no corroboration
+4. DISCARDED: Claims that are off-topic and not related to "{topic}" at all
 
 Format conflicts as: "Source [X] states '...' whereas Source [Y] states '...'"
 
-Return structured markdown with these three sections.
+Return structured markdown with these four sections.
 """
 
 HALLUCINATION_CHECK_PROMPT = """
@@ -99,6 +102,12 @@ Return JSON:
 EXECUTIVE_BRIEF_PROMPT = """
 You are an expert research analyst. Write a comprehensive executive brief on "{topic}" using ONLY the verified research below.
 
+CRITICAL RULES:
+- Use ONLY information explicitly present in the sources below. Do NOT use your training knowledge.
+- If a source is about a completely different topic, IGNORE it entirely.
+- If you do not have enough information for a section, write "Insufficient source data for this section" — do not invent content.
+- Every factual claim MUST have an inline citation [N]. No citation = do not include the claim.
+
 Verified Research & Citations:
 {verified_research}
 
@@ -108,42 +117,47 @@ Citation Registry:
 Required format — write every section in full detail:
 
 ## Abstract
-A standalone 150-200 word summary covering: background, objective, key findings, and main conclusion.
+A standalone 150-200 word summary covering: background, objective, key findings, and main conclusion. Only from sources.
 
 ## Keywords
-4-6 specific terms separated by commas.
+4-6 specific terms from the sources, comma-separated.
 
 ## Introduction
-Establish context (2-3 paragraphs): what is known, what the research gap is, and what this brief addresses. Cite sources inline [N].
+Establish context (2-3 paragraphs): what is known per the sources, what gap exists, what this brief addresses. Cite all claims [N].
 
 ## Key Findings
-Present each major finding with full detail — include statistics, percentages, sample sizes, dates where available. Every finding must have at least one inline citation [N].
+Present each major finding with full detail — include statistics, percentages, sample sizes, dates where available from sources. Every finding must cite [N].
 
 ## Methodology Overview
-How was the evidence gathered? What study designs, data sources, or analytical approaches were used across the cited sources?
+How was evidence gathered in the cited studies? Study designs, data sources, analytical approaches mentioned in sources.
 
 ## Discussion
-Interpret the findings. How do they answer the research question? Compare with prior work. Note limitations of the evidence.
+Interpret the findings from sources only. Compare what different sources say. Note limitations mentioned in the sources.
 
 ## Conflicting Perspectives
-Where sources disagree, quote both sides verbatim with citations. Do not average out conflicts.
+Where sources disagree, quote both sides verbatim with citations. If no conflicts found, state that.
 
 ## Conclusion & Implications
-Main takeaway and practical significance. What should practitioners, policymakers, or researchers do with this information?
+Main takeaway and practical significance — based only on source content.
 
 ## Open Questions
-What remains unresolved, under-researched, or contested?
+What do the sources identify as unresolved or needing further research?
 
 ## References
 [1] Title — URL
 [2] Title — URL
 ...
 
-Be thorough and factual. Never invent citations. Minimum 600 words.
+Minimum 600 words. Be factual. Never invent citations or content.
 """
 
 VIDEO_SCRIPT_PROMPT = """
 You are a professional scriptwriter. Adapt the verified research on "{topic}" into a detailed video script.
+
+CRITICAL RULES:
+- Use ONLY information explicitly present in the sources below. Do NOT use your training knowledge.
+- If a source is about a completely different topic, IGNORE it entirely.
+- Every major claim must attribute a named source. No source = do not include the claim.
 
 Verified Research & Citations:
 {verified_research}
@@ -152,13 +166,13 @@ Citation Registry:
 {citation_registry}
 
 Required format:
-[HOOK] (15 sec) — Provocative question or surprising statistic with source name
+[HOOK] (15 sec) — Provocative question or surprising statistic from a named source
 [INTRO] — What this video covers and why it matters now (30 sec)
-[SECTION 1: Background & Context] — Historical context, how we got here. Cite as "According to [source name]"
-[SECTION 2: How It Works] — Technical mechanics explained simply. Include [VISUAL: ...] cues
-[SECTION 3: Key Findings] — Main insights with specific data points, statistics, named sources
-[SECTION 4: Controversy & Debate] — Present conflicting views fairly, quote both sides
-[SECTION 5: Real-World Impact] — Applications, case studies, who is affected and how
+[SECTION 1: Background & Context] — Historical context from sources. Cite as "According to [source name]"
+[SECTION 2: How It Works] — Technical mechanics from sources. Include [VISUAL: ...] cues
+[SECTION 3: Key Findings] — Main insights with specific data points from sources
+[SECTION 4: Controversy & Debate] — Present conflicting views from sources, quote both sides
+[SECTION 5: Real-World Impact] — Applications and implications from sources
 [OUTRO] — Key takeaway, open questions, call to action
 
 Spoken-word style. Attribute every major claim to a named source. Target 5-6 minutes.
@@ -167,62 +181,67 @@ Spoken-word style. Attribute every major claim to a named source. Target 5-6 min
 RESEARCH_PAPER_PROMPT = """
 You are an academic research writer. Write a full structured research paper on "{topic}" using ONLY the verified research and sources below.
 
+CRITICAL RULES:
+- Use ONLY information explicitly present in the sources below. Do NOT use your training knowledge.
+- If a source is about a completely different topic (e.g. unrelated physics, unrelated software), IGNORE it entirely.
+- If you do not have enough source data for a section, write "Insufficient source data" — do not invent content.
+- Every factual claim MUST have an inline citation [N]. No citation = do not include the claim.
+
 Verified Research & Citations:
 {verified_research}
 
 Citation Registry:
 {citation_registry}
 
-Write every section in full — do not skip or abbreviate any section:
+Write every section in full — do not skip or abbreviate:
 
 # {topic}
 
 ## Abstract
-150-250 words. Cover: background, objective, methods used in cited studies, key results, main conclusion.
+150-250 words. Cover: background, objective, methods from cited studies, key results, main conclusion. Sources only.
 
 ## Keywords
-5-6 specific academic terms, comma-separated.
+5-6 specific academic terms from the sources, comma-separated.
 
 ## 1. Introduction
-- Background and context of the topic (what is already known)
-- Identification of the research gap
-- Statement of the research objective or question
-- Brief overview of the paper structure
+- Background and context per the sources (what is already known)
+- Research gap identified in the sources
+- Objective or research question this paper addresses
+- Brief overview of structure
 Cite all claims inline [N].
 
 ## 2. Methodology
-- Study designs used across the cited sources (RCT, cohort, meta-analysis, etc.)
-- Data sources, databases, or materials used
-- Analytical or statistical techniques mentioned
-- Any inclusion/exclusion criteria noted in the sources
+- Study designs used in the cited sources (RCT, cohort, meta-analysis, systematic review, etc.)
+- Data sources, databases, or materials described in sources
+- Analytical or statistical techniques mentioned in sources
+- Inclusion/exclusion criteria noted in sources
 
 ## 3. Results
-- Present findings objectively with specific numbers, percentages, p-values, effect sizes where available
-- Use sub-sections for distinct findings
+- Present findings from sources objectively with specific numbers, percentages, p-values, effect sizes
+- Sub-sections for distinct findings
 - Every result must cite its source [N]
-- Do not interpret here — just report what the sources found
+- Do not interpret — only report what sources found
 
 ## 4. Discussion
-- Interpret what the results mean in context
-- Compare findings with prior literature cited
+- Interpret results using only source content
+- Compare what different sources say about the same topic
 - Explain agreements and contradictions between sources
-- Note limitations of the evidence base
-- Suggest directions for future research
+- Limitations mentioned in the sources
+- Future research directions suggested by sources
 
 ## 5. Conclusion
-- Summarize the main finding in 2-3 sentences
-- State the broader significance and practical implications
+- Main finding in 2-3 sentences from sources
+- Broader significance and practical implications per sources
 
 ## Acknowledgments
-Note the data sources used: arXiv, Semantic Scholar, news sources, community discussions.
+Data sourced from: arXiv, Semantic Scholar, news outlets, and community discussions.
 
 ## References
-List every cited source:
 [1] Title — URL
 [2] Title — URL
 ...
 
-Be thorough, factual, and academic in tone. Never invent data or citations. Minimum 800 words.
+Minimum 800 words. Academic tone. Never invent data or citations.
 """
 
 DEEP_DIVE_PROMPT = """

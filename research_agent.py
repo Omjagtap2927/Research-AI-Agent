@@ -217,8 +217,13 @@ def run_agent(topic: str, output_format: str = "brief") -> str:
     docs = deduplicate(docs)
     print(f"   Total after deepening: {len(docs)} documents.")
 
-    # 5. Build citation-tracked summary — strict 1500 char limit per doc, top 6 docs only
-    results_summary = build_results_summary(docs[:8], registry)
+    # 5. Filter irrelevant docs, build citation-tracked summary
+    topic_words = set(topic.lower().split())
+    relevant_docs = [
+        d for d in docs
+        if any(w in (d.get("title", "") + d.get("content", "")).lower() for w in topic_words if len(w) > 3)
+    ] or docs  # fallback to all docs if filter removes everything
+    results_summary = build_results_summary(relevant_docs[:8], registry)
 
     # 6. Claim extraction + cross-verification + credibility scoring
     verification_report, _ = run_verification(topic, docs, registry)
