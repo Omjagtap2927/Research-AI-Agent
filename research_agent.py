@@ -91,7 +91,7 @@ def show_research_plan(queries: list[dict]) -> list[dict]:
 # ─── STEP 3: Iterative Deepening ────────────────────────────────────────────
 
 def iterative_deepen(topic: str, docs: list[dict], registry: CitationRegistry) -> list[dict]:
-    summary = build_results_summary(docs[:8], registry)
+    summary = build_results_summary(docs[:12], registry)
     prompt = KNOWLEDGE_GAP_PROMPT.format(topic=topic, results_summary=summary)
     resp = _invoke(prompt)
     parsed = _parse_json(resp)
@@ -120,7 +120,7 @@ def iterative_deepen(topic: str, docs: list[dict], registry: CitationRegistry) -
 # ─── STEP 4: Synthesis ───────────────────────────────────────────────────────
 
 def synthesize(topic: str, verified_research: str, registry: CitationRegistry, output_format: str) -> str:
-    citation_text = registry.format_for_prompt()[:1200]
+    citation_text = registry.format_for_prompt()[:18000]
     if output_format == "brief":
         prompt = EXECUTIVE_BRIEF_PROMPT.format(
             topic=topic,
@@ -232,15 +232,19 @@ def run_agent(topic: str, output_format: str = "brief") -> str:
     # Last resort: use all docs
     if not relevant_docs:
         relevant_docs = docs
-    results_summary = build_results_summary(relevant_docs[:8], registry)
+    results_summary = build_results_summary(relevant_docs[:12], registry)
 
     # 6. Claim extraction + cross-verification + credibility scoring
     verification_report, _ = run_verification(topic, docs, registry)
 
-    verified_research = f"{results_summary[:3500]}\n\n--- VERIFICATION REPORT ---\n{verification_report[:1200]}"
+    verified_research = f"{results_summary[:12000]}\n\n--- VERIFICATION REPORT ---\n{verification_report[:2500]}"
 
     # 7. Synthesize output
-    fmt_label = "executive brief" if output_format == "brief" else "video script"
+    fmt_label = {
+        "brief": "executive brief",
+        "script": "video script",
+        "paper": "research paper",
+    }.get(output_format, "research report")
     print(f"\n✍️  Synthesizing {fmt_label}...")
     output = synthesize(topic, verified_research, registry, output_format)
 
@@ -256,7 +260,7 @@ def run_agent(topic: str, output_format: str = "brief") -> str:
 def interactive_session(topic: str, output_format: str = "brief"):
     output, registry, verified_research = run_agent(topic, output_format)
 
-    filename = f"output_{'brief' if output_format == 'brief' else 'script'}.md"
+    filename = f"output_{output_format}.md"
     with open(filename, "w", encoding="utf-8") as f:
         f.write(f"# {topic}\n\n{output}")
 

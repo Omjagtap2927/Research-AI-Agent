@@ -111,7 +111,7 @@ def hallucination_check(output: str, citation_registry_text: str) -> dict:
 def run_verification(topic: str, docs: list[dict], registry) -> tuple[str, list[dict]]:
     topic_words = [w.lower() for w in topic.split() if len(w) > 3]
     all_claims = []
-    for doc in docs[:8]:
+    for doc in docs[:12]:
         doc_text = (doc.get("title", "") + " " + doc.get("content", "")).lower()
         match_count = sum(1 for w in topic_words if w in doc_text)
         # Accept doc if at least 1 topic word matches
@@ -126,5 +126,5 @@ def run_verification(topic: str, docs: list[dict], registry) -> tuple[str, list[
             claims = extract_claims(doc, cid)
             all_claims.extend(claims)
 
-    report = cross_verify(topic, all_claims[:10])
+    report = cross_verify(topic, all_claims[:40])
     return report, all_claims

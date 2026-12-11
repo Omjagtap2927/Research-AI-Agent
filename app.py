@@ -438,8 +438,8 @@ elif st.session_state.stage == "verifying":
     status.markdown("**Building verified research summary...**")
     progress.progress(70)
 
-    results_summary = build_results_summary(st.session_state.docs[:6], st.session_state.registry)
-    verified_research = f"{results_summary[:2000]}\n\n--- VERIFICATION REPORT ---\n{verification_report[:800]}"
+    results_summary = build_results_summary(st.session_state.docs[:12], st.session_state.registry)
+    verified_research = f"{results_summary[:12000]}\n\n--- VERIFICATION REPORT ---\n{verification_report[:2500]}"
     st.session_state.verified_research = verified_research
 
     progress.progress(100)
@@ -478,7 +478,7 @@ elif st.session_state.stage == "synthesizing":
     status.markdown("**Running hallucination check...**")
     progress.progress(80)
 
-    hcheck = hallucination_check(output, st.session_state.registry.format_for_prompt()[:800])
+    hcheck = hallucination_check(output, st.session_state.registry.format_for_prompt()[:18000])
     failed = hcheck.get("failed", [])
 
     output += f"\n\n---\n## All Sources\n{st.session_state.registry.format_sources_list()}"

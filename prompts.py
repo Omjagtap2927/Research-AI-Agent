@@ -3,7 +3,14 @@ You are a research strategist. Break the following broad topic into 5 targeted s
 
 Topic: "{topic}"
 
-Angles to cover: historical context & background, technical mechanisms & methodology, recent developments (last 2 years), controversies & limitations, future directions & implications.
+Required angles:
+1. Historical context and background
+2. Core phenomenon, systems, or mechanisms
+3. Empirical evidence, datasets or benchmarks, methods, and measurable outcomes
+4. Comparisons, limitations, conflicts, and validity threats
+5. Current developments and future implications
+
+Adapt terminology to the topic. For example, a code-generation topic must include prompt strategies, code-quality or execution metrics, baseline comparisons, benchmarks, and empirical study designs. Do not add code-generation-specific terms unless they are relevant to "{topic}".
 
 Return ONLY a JSON array of objects, each with:
 - "query": the search string (be specific, use academic terminology)
@@ -21,7 +28,12 @@ Results so far:
 {results_summary}
 
 Identify:
-1. Knowledge gaps — important sub-topics not yet covered
+1. Knowledge gaps — important sub-topics not yet covered, including:
+   - definitions and theoretical or technical foundations
+   - study designs and data sources
+   - baselines or comparison methods
+   - quantitative outcomes and evaluation metrics
+   - limitations, conflicts, validity threats, and future work
 2. New terminology — technical terms found that need deeper investigation
 3. Follow-up queries — 2-3 specific searches to fill the gaps
 
@@ -186,6 +198,15 @@ CRITICAL RULES:
 - If a source is about a completely different topic (e.g. unrelated physics, unrelated software), IGNORE it entirely.
 - If you do not have enough source data for a section, write "Insufficient source data" — do not invent content.
 - Every factual claim MUST have an inline citation [N]. No citation = do not include the claim.
+
+COMPLETENESS REQUIREMENT:
+- Cover the topic's core phenomenon, not only its general context.
+- Include the relevant technical mechanisms and evaluation approach.
+- When empirical studies are available, report tasks or populations, datasets or benchmarks, baselines, sample sizes, evaluation metrics, and quantitative outcomes.
+- Distinguish source-reported findings from the paper's interpretation.
+- Compare findings across sources and explain agreement, disagreement, and limitations.
+- For software or engineering topics, include observable outcomes when the sources provide them, such as correctness, pass rates, execution results, latency, cost, usability, maintainability, or developer productivity.
+- Do not fabricate a literature review, experiment, metric, table, or result. If evidence is unavailable, write "Insufficient source data."
 
 Verified Research & Citations:
 {verified_research}

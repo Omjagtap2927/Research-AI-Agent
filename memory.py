@@ -30,7 +30,7 @@ class CitationRegistry:
     def format_for_prompt(self) -> str:
         lines = []
         for cid, doc in self._registry.items():
-            lines.append(f"[{cid}] {doc['title']} — {doc['url']}\nSnippet: {doc['content'][:300]}")
+            lines.append(f"[{cid}] {doc['title']} — {doc['url']}\nSource detail: {doc['content'][:1200]}")
         return "\n\n".join(lines)
 
     def format_sources_list(self) -> str:
@@ -77,9 +77,9 @@ def build_results_summary(docs: list[dict], registry: CitationRegistry) -> str:
     lines = []
     for doc in docs:
         cid = registry.register(doc)
-        cleaned = clean_content(doc.get("content", ""))[:600]
+        cleaned = clean_content(doc.get("content", ""))[:1200]
         lines.append(
             f"[{cid}] ({doc.get('source_type','?')}) "
-            f"{doc.get('title','')}\n{cleaned[:600]}"
+            f"{doc.get('title','')}\n{cleaned}"
         )
     return "\n\n".join(lines)

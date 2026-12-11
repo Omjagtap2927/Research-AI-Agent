@@ -25,7 +25,11 @@ def send_research_email(
     if not sender_email or not sender_password:
         return False, "Gmail credentials not set. Add GMAIL_ADDRESS and GMAIL_APP_PASSWORD to your .env file."
 
-    fmt_label = "Executive Brief" if output_format == "brief" else "Video Script"
+    fmt_label = {
+        "brief": "Executive Brief",
+        "script": "Video Script",
+        "paper": "Research Paper",
+    }.get(output_format, "Research Report")
     date_str = datetime.now().strftime("%B %d, %Y")
 
     # ── Build email ──────────────────────────────────────────────────────────

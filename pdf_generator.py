@@ -80,7 +80,11 @@ def generate_pdf(topic: str, output_text: str, recipient_name: str, output_forma
     story = []
 
     # ── Header banner (table used as coloured box) ───────────────────────────
-    fmt_label = "Executive Brief" if output_format == "brief" else "Video Script"
+    fmt_label = {
+        "brief": "Executive Brief",
+        "script": "Video Script",
+        "paper": "Research Paper",
+    }.get(output_format, "Research Report")
     header_data = [[
         Paragraph(f"🔬 Research AI Agent", title_style),
     ]]
