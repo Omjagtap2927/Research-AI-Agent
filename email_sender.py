@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Omjagtap2927
+# SPDX-License-Identifier: MIT
+
 import smtplib
 import os
 from email.mime.multipart import MIMEMultipart

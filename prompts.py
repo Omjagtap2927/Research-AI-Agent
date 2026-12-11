@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Omjagtap2927
+# SPDX-License-Identifier: MIT
+
 SUB_QUERY_DECOMPOSITION_PROMPT = """
 You are a research strategist. Break the following broad topic into 5 targeted search queries covering distinct angles.
 

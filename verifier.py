@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Omjagtap2927
+# SPDX-License-Identifier: MIT
+
 import json
 import os
 import time
