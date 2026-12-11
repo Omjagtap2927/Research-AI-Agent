@@ -1,16 +1,19 @@
 import os
 import json
+import re
 import time
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage
-from groq import RateLimitError
+from groq import Groq, RateLimitError
 
-from sources import route_and_search
+from sources import route_and_search, ACADEMIC_DOMAINS
 from memory import CitationRegistry, deduplicate, build_results_summary
 from verifier import run_verification, hallucination_check
 from prompts import (
     SUB_QUERY_DECOMPOSITION_PROMPT,
+    PAPER_TOPIC_EXTRACTION_PROMPT,
+    PAPER_RELEVANCE_SCORE_PROMPT,
     KNOWLEDGE_GAP_PROMPT,
     EXECUTIVE_BRIEF_PROMPT,
     VIDEO_SCRIPT_PROMPT,
@@ -48,9 +51,242 @@ def _parse_json(text: str):
         return None
 
 
+def _groq_json_client() -> Groq:
+    key = os.environ.get("GROQ_API_KEY", "")
+    if not key:
+        raise ValueError("GROQ_API_KEY is not set. Add it in Streamlit Cloud secrets.")
+    return Groq(api_key=key)
+
+
+def _groq_json_invoke(prompt: str, retries: int = 3) -> str:
+    """Call Groq chat completions with ``response_format={"type": "json_object"}``.
+
+    Used for lightweight, machine-parsable relevance scoring of Tavily results.
+    """
+    client = _groq_json_client()
+    for attempt in range(retries):
+        try:
+            resp = client.chat.completions.create(
+                model="qwen/qwen3.8-27b",
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.1,
+                response_format={"type": "json_object"},
+            )
+            return resp.choices[0].message.content or ""
+        except RateLimitError:
+            if attempt < retries - 1:
+                time.sleep(20 * (attempt + 1))
+            else:
+                raise
+
+
+def _paper_source_score_json(topic: str, topic_spec: dict, doc: dict) -> tuple[float, bool, str]:
+    """Score a retrieved Tavily result for direct relevance using Groq JSON mode.
+
+    Returns (score, eligible, reason). A source is eligible only when score >= 7
+    and the scorer confirms direct empirical data about ALL exact scope terms.
+    """
+    # Fast keyword pre-filter: every exact scope term must appear in title/content.
+    scope_terms = topic_spec["core_entities"] + [topic_spec["target_mechanism"]]
+    searchable_text = f"{doc.get('title', '')} {doc.get('content', '')}"
+    normalized_text = set(re.findall(r"[a-z0-9]+", searchable_text.lower()))
+    for term in scope_terms:
+        term_tokens = re.findall(r"[a-z0-9]+", term.lower())
+        if not term_tokens or not all(token in normalized_text for token in term_tokens):
+            return 0, False, f"Missing exact scope term: {term}."
+
+    # LLM JSON-mode relevance gate.
+    prompt = PAPER_RELEVANCE_SCORE_PROMPT.format(
+        topic=topic,
+        core_entities=", ".join(topic_spec["core_entities"]),
+        target_mechanism=topic_spec["target_mechanism"],
+        title=doc.get("title", ""),
+        source_type=doc.get("source_type", ""),
+        url=doc.get("url", ""),
+        content=doc.get("content", "")[:4000],
+    )
+    parsed = _parse_json(_groq_json_invoke(prompt))
+    if not isinstance(parsed, dict):
+        return 0, False, "Relevance scorer returned an invalid response."
+
+    score = parsed.get("score")
+    direct_empirical_data = parsed.get("direct_empirical_data")
+    reason = parsed.get("reason", "")
+    if (
+        isinstance(score, bool)
+        or not isinstance(score, (int, float))
+        or not 0 <= score <= 10
+        or direct_empirical_data is not True
+    ):
+        return 0, False, str(reason) or "No direct empirical evidence confirmed."
+    return float(score), score >= 7, str(reason)
+
+
+class PaperResearchError(RuntimeError):
+    """Raised when a paper's exact empirical scope cannot be safely researched."""
+
+
+class InsufficientDirectEmpiricalSourcesError(PaperResearchError):
+    """Raised when fewer than three directly relevant empirical studies are found."""
+
+
+def extract_paper_topic_spec(topic: str) -> dict:
+    prompt = PAPER_TOPIC_EXTRACTION_PROMPT.format(topic=topic)
+    parsed = _parse_json(_invoke(prompt))
+    if not isinstance(parsed, dict):
+        raise PaperResearchError("Could not extract a reliable research scope from the title.")
+
+    entities = parsed.get("core_entities")
+    mechanism = parsed.get("target_mechanism")
+    if (
+        not isinstance(entities, list)
+        or not all(isinstance(entity, str) and entity.strip() for entity in entities)
+        or not entities
+        or not isinstance(mechanism, str)
+        or not mechanism.strip()
+    ):
+        raise PaperResearchError(
+            "The paper title must identify at least one core entity and a target mechanism."
+        )
+
+    return {
+        "core_entities": list(dict.fromkeys(entity.strip() for entity in entities)),
+        "target_mechanism": mechanism.strip(),
+    }
+
+
+def build_paper_queries(topic: str, topic_spec: dict, retry: int = 0) -> list[dict]:
+    core_entities = topic_spec["core_entities"]
+    mechanism = topic_spec["target_mechanism"]
+    required_terms = core_entities + [mechanism]
+    focus_sets = [
+        ["empirical study", "observational study", "experiment"],
+        ["dataset", "sample", "measured outcomes"],
+        ["effect estimate", "selection model", "regression analysis"],
+    ]
+    retry_focus_sets = [
+        ["longitudinal data", "cohort study", "survey data"],
+        ["causal effect", "matching", "instrumental variable"],
+        ["administrative data", "field experiment", "quasi-experiment"],
+    ]
+    final_focus_sets = [
+        ["quantitative analysis", "effect size", "outcome measures"],
+        ["participant-level data", "sample selection", "selection equation"],
+        ["empirical evaluation", "regression model", "treatment effect"],
+    ]
+    selected_focus_sets = (
+        focus_sets if retry == 0 else
+        retry_focus_sets if retry == 1 else
+        final_focus_sets
+    )
+
+    queries = []
+    required_clause = " AND ".join(f'"{term}"' for term in required_terms)
+    for index, focus_terms in enumerate(selected_focus_sets, start=1):
+        focus_clause = " OR ".join(f'"{term}"' for term in focus_terms)
+        queries.append({
+            "query": f"{required_clause} AND ({focus_clause})",
+            "angle": f"Direct empirical evidence {index}",
+            "source_type": "academic",
+            "required_terms": required_terms,
+            "focus_terms": focus_terms,
+            "core_entities": core_entities,
+            "target_mechanism": mechanism,
+        })
+    return queries
+
+
+def _paper_source_score(topic: str, topic_spec: dict, doc: dict) -> tuple[float, bool, str]:
+    if doc.get("source_type") != "academic":
+        return 0, False, "Non-academic source excluded."
+
+    scope_terms = topic_spec["core_entities"] + [topic_spec["target_mechanism"]]
+    searchable_text = f"{doc.get('title', '')} {doc.get('content', '')}"
+    normalized_text = set(re.findall(r"[a-z0-9]+", searchable_text.lower()))
+    for term in scope_terms:
+        term_tokens = re.findall(r"[a-z0-9]+", term.lower())
+        if not term_tokens or not all(token in normalized_text for token in term_tokens):
+            return 0, False, f"Missing exact scope term: {term}."
+
+    prompt = PAPER_RELEVANCE_SCORE_PROMPT.format(
+        topic=topic,
+        core_entities=", ".join(topic_spec["core_entities"]),
+        target_mechanism=topic_spec["target_mechanism"],
+        title=doc.get("title", ""),
+        source_type=doc.get("source_type", ""),
+        url=doc.get("url", ""),
+        content=doc.get("content", "")[:4000],
+    )
+    parsed = _parse_json(_invoke(prompt))
+    if not isinstance(parsed, dict):
+        return 0, False, "Relevance scorer returned an invalid response."
+
+    score = parsed.get("score")
+    direct_empirical_data = parsed.get("direct_empirical_data")
+    reason = parsed.get("reason", "")
+    if (
+        isinstance(score, bool)
+        or not isinstance(score, (int, float))
+        or not 0 <= score <= 10
+        or direct_empirical_data is not True
+    ):
+        return 0, False, str(reason) or "No direct empirical evidence confirmed."
+    return float(score), score >= 7, str(reason)
+
+
+def collect_empirical_paper_sources(
+    topic: str,
+    topic_spec: dict,
+    planned_queries: list[dict] | None = None,
+) -> list[dict]:
+    required_terms = topic_spec["core_entities"] + [topic_spec["target_mechanism"]]
+    generated_queries = build_paper_queries(topic, topic_spec)
+    valid_planned_queries = [
+        query for query in (planned_queries or [])
+        if query.get("source_type") == "academic"
+        and query.get("required_terms") == required_terms
+    ]
+    initial_queries = valid_planned_queries[:3]
+    for query in generated_queries:
+        if len(initial_queries) >= 3:
+            break
+        if query not in initial_queries:
+            initial_queries.append(query)
+
+    qualified_by_url = {}
+    seen_urls = set()
+    for retry in range(3):
+        queries = initial_queries if retry == 0 else build_paper_queries(topic, topic_spec, retry)
+        candidates = deduplicate(route_and_search(queries))
+        for doc in candidates:
+            url = doc.get("url", "")
+            if not url or url in seen_urls:
+                continue
+            seen_urls.add(url)
+            # Groq JSON-mode relevance gate (response_format={"type": "json_object"}).
+            score, eligible, reason = _paper_source_score_json(topic, topic_spec, doc)
+            doc["relevance_score"] = score
+            doc["relevance_reason"] = reason
+            if eligible:
+                qualified_by_url[url] = doc
+        if len(qualified_by_url) >= 3:
+            return list(qualified_by_url.values())
+
+    # Halt: fewer than 3 direct empirical sources after all retries.
+    raise InsufficientDirectEmpiricalSourcesError(
+        "Insufficient direct empirical sources found: "
+        f"{len(qualified_by_url)} qualifying studies after 2 refined search retries; "
+        "at least 3 are required. Paper generation halted to prevent topic drift "
+        "and tangential source substitution."
+    )
+
+
 # ─── STEP 1: Sub-Query Decomposition ────────────────────────────────────────
 
-def decompose_topic(topic: str) -> list[dict]:
+def decompose_topic(topic: str, output_format: str = "brief") -> list[dict]:
+    if output_format == "paper":
+        topic_spec = extract_paper_topic_spec(topic)
+        return build_paper_queries(topic, topic_spec)
     prompt = SUB_QUERY_DECOMPOSITION_PROMPT.format(topic=topic)
     resp = _invoke(prompt)
     queries = _parse_json(resp)
@@ -119,7 +355,13 @@ def iterative_deepen(topic: str, docs: list[dict], registry: CitationRegistry) -
 
 # ─── STEP 4: Synthesis ───────────────────────────────────────────────────────
 
-def synthesize(topic: str, verified_research: str, registry: CitationRegistry, output_format: str) -> str:
+def synthesize(
+    topic: str,
+    verified_research: str,
+    registry: CitationRegistry,
+    output_format: str,
+    paper_spec: dict | None = None,
+) -> str:
     citation_text = registry.format_for_prompt()[:18000]
     if output_format == "brief":
         prompt = EXECUTIVE_BRIEF_PROMPT.format(
@@ -128,10 +370,14 @@ def synthesize(topic: str, verified_research: str, registry: CitationRegistry, o
             citation_registry=citation_text,
         )
     elif output_format == "paper":
+        if paper_spec is None:
+            raise PaperResearchError("Exact paper entities and target mechanism are required for synthesis.")
         prompt = RESEARCH_PAPER_PROMPT.format(
             topic=topic,
             verified_research=verified_research,
             citation_registry=citation_text,
+            core_entities=", ".join(paper_spec["core_entities"]),
+            target_mechanism=paper_spec["target_mechanism"],
         )
     else:
         prompt = VIDEO_SCRIPT_PROMPT.format(
@@ -189,49 +435,63 @@ def deep_dive(topic: str, claim: str, existing_context: str, registry: CitationR
 
 # ─── MAIN PIPELINE ───────────────────────────────────────────────────────────
 
-def run_agent(topic: str, output_format: str = "brief") -> str:
+def run_agent(topic: str, output_format: str = "brief") -> tuple[str, CitationRegistry, str]:
     registry = CitationRegistry()
 
     # 1. Decompose topic into sub-queries
     print(f"\n🧠 Decomposing topic into targeted queries...")
-    queries = decompose_topic(topic)
+    queries = decompose_topic(topic, output_format)
     if not queries:
+        if output_format == "paper":
+            raise PaperResearchError("Could not generate exact-entity academic search queries.")
         print("   ⚠️  Decomposition failed, using fallback queries.")
         queries = [
             {"query": f"{topic} overview", "angle": "general", "source_type": "general"},
             {"query": f"{topic} research", "angle": "academic", "source_type": "academic"},
             {"query": f"{topic} news", "angle": "recent", "source_type": "news"},
         ]
+    paper_spec = None
+    if output_format == "paper":
+        paper_spec = {
+            "core_entities": queries[0]["core_entities"],
+            "target_mechanism": queries[0]["target_mechanism"],
+        }
 
     # 2. Research plan approval
     queries = show_research_plan(queries)
 
     # 3. Domain-specific search
     print(f"\n🔍 Searching {len(queries)} queries across sources...")
-    docs = route_and_search(queries)
-    docs = deduplicate(docs)
+    if output_format == "paper":
+        docs = collect_empirical_paper_sources(topic, paper_spec, queries)
+    else:
+        docs = route_and_search(queries)
+        docs = deduplicate(docs)
     print(f"   Found {len(docs)} unique documents.")
 
     # 4. Iterative deepening
-    docs = iterative_deepen(topic, docs, registry)
-    docs = deduplicate(docs)
+    if output_format != "paper":
+        docs = iterative_deepen(topic, docs, registry)
+        docs = deduplicate(docs)
     print(f"   Total after deepening: {len(docs)} documents.")
 
     # 5. Filter irrelevant docs, build citation-tracked summary
-    topic_words = [w.lower() for w in topic.split() if len(w) > 3]
-    relevant_docs = [
-        d for d in docs
-        if sum(1 for w in topic_words if w in (d.get("title", "") + d.get("content", "")).lower()) >= min(2, len(topic_words))
-    ]
-    # If filter is too aggressive, relax to 1 word match
-    if not relevant_docs:
+    if output_format == "paper":
+        relevant_docs = docs
+    else:
+        topic_words = [w.lower() for w in topic.split() if len(w) > 3]
         relevant_docs = [
             d for d in docs
-            if any(w in (d.get("title", "") + d.get("content", "")).lower() for w in topic_words)
+            if sum(1 for w in topic_words if w in (d.get("title", "") + d.get("content", "")).lower()) >= min(2, len(topic_words))
         ]
-    # Last resort: use all docs
-    if not relevant_docs:
-        relevant_docs = docs
+        # If filtering is too aggressive, relax to a single topic-word match.
+        if not relevant_docs:
+            relevant_docs = [
+                d for d in docs
+                if any(w in (d.get("title", "") + d.get("content", "")).lower() for w in topic_words)
+            ]
+        if not relevant_docs:
+            relevant_docs = docs
     results_summary = build_results_summary(relevant_docs[:12], registry)
 
     # 6. Claim extraction + cross-verification + credibility scoring
@@ -246,7 +506,7 @@ def run_agent(topic: str, output_format: str = "brief") -> str:
         "paper": "research paper",
     }.get(output_format, "research report")
     print(f"\n✍️  Synthesizing {fmt_label}...")
-    output = synthesize(topic, verified_research, registry, output_format)
+    output = synthesize(topic, verified_research, registry, output_format, paper_spec)
 
     # 8. Hallucination check
     output = run_hallucination_check(output, registry)

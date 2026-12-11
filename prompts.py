@@ -21,6 +21,46 @@ Example:
 [{{"query": "...", "angle": "...", "source_type": "academic"}}]
 """
 
+PAPER_TOPIC_EXTRACTION_PROMPT = """
+Extract the exact research scope from this research-paper title:
+"{topic}"
+
+Return ONLY JSON with:
+- "core_entities": a list of the exact population, intervention/exposure, or other substantive entities named in the title. Keep distinct entities separate; do not merge them with the mechanism. Preserve title wording where possible.
+- "target_mechanism": the exact selection process, causal mechanism, or relationship named in the title. If the title names no mechanism, return an empty string; do not invent one.
+
+Example title: "College internships and scholarships: selection bias in participation"
+Example response:
+{{"core_entities": ["college internships", "scholarships"], "target_mechanism": "selection bias"}}
+
+Do not broaden the population or substitute adjacent policy areas.
+"""
+
+PAPER_RELEVANCE_SCORE_PROMPT = """
+Act as a strict evidence screener for a research paper titled "{topic}".
+
+Exact core entities/population: {core_entities}
+Exact target mechanism: {target_mechanism}
+
+Candidate source:
+Title: {title}
+Type: {source_type}
+URL: {url}
+Available abstract/content: {content}
+
+Score 0-10 for direct relevance to empirical evidence about ALL exact core entities and the exact target mechanism. A source qualifies only if it reports original empirical data or a clearly described empirical analysis that directly measures the specified entities and mechanism.
+
+Scoring:
+- 0-3: unrelated, adjacent domain, news/opinion, or does not mention the exact scope
+- 4-6: topical context, conceptual discussion, review, or evidence that does not directly measure the exact entities and mechanism
+- 7-10: direct empirical study of the exact entities and mechanism, with identifiable data, methods, or measured outcomes
+
+Give "direct_empirical_data": true only when the available source itself supports that description. Do not infer directness from title similarity alone. News, opinion, policy commentary, and adjacent domains must score below 7.
+
+Return ONLY JSON:
+{{"score": 0, "direct_empirical_data": false, "reason": "brief evidence-based reason"}}
+"""
+
 KNOWLEDGE_GAP_PROMPT = """
 You are a research analyst reviewing initial search results on "{topic}".
 
@@ -193,9 +233,16 @@ Spoken-word style. Attribute every major claim to a named source. Target 5-6 min
 RESEARCH_PAPER_PROMPT = """
 You are an academic research writer. Write a full structured research paper on "{topic}" using ONLY the verified research and sources below.
 
+Exact core entities/population: {core_entities}
+Exact target mechanism: {target_mechanism}
+
 CRITICAL RULES:
 - Use ONLY information explicitly present in the sources below. Do NOT use your training knowledge.
-- If a source is about a completely different topic (e.g. unrelated physics, unrelated software), IGNORE it entirely.
+- STRICT ANTI-SUBSTITUTION: Every section — Abstract, Introduction, Methodology, Results, Discussion, and Conclusion — must exclusively analyze studies that empirically measure the EXACT core entities/population and the EXACT target mechanism named in the title. You must never substitute adjacent domains, different populations, alternative mechanisms, or related policy areas to fill evidence gaps.
+- Never fill evidence gaps with tangential policy news, general news, opinion articles, conceptual papers, or adjacent-domain studies. These are not valid substitutes, even as background evidence.
+- If an eligible empirical study does not directly measure ALL specified core entities and the target mechanism, exclude it from the evidence synthesis.
+- If the eligible evidence is insufficient for a section, write "Insufficient direct empirical evidence for this section." Do NOT pad the section with unrelated material.
+- If a source is about a completely different topic (e.g. unrelated physics, unrelated software, general policy news), IGNORE it entirely.
 - If you do not have enough source data for a section, write "Insufficient source data" — do not invent content.
 - Every factual claim MUST have an inline citation [N]. No citation = do not include the claim.
 
@@ -219,7 +266,7 @@ Write every section in full — do not skip or abbreviate:
 # {topic}
 
 ## Abstract
-150-250 words. Cover: background, objective, methods from cited studies, key results, main conclusion. Sources only.
+150-250 words. Cover: background, objective, methods from cited studies, key results, main conclusion. Sources only. Must reference the exact core entities and target mechanism.
 
 ## Keywords
 5-6 specific academic terms from the sources, comma-separated.
@@ -255,7 +302,7 @@ Cite all claims inline [N].
 - Broader significance and practical implications per sources
 
 ## Acknowledgments
-Data sourced from: arXiv, Semantic Scholar, news outlets, and community discussions.
+Data sourced from: arXiv, Semantic Scholar, and peer-reviewed academic repositories (Tavily include_domains). No news, opinion, or adjacent-domain sources were substituted.
 
 ## References
 [1] Title — URL

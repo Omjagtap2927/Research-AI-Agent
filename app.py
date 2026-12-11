@@ -371,30 +371,74 @@ elif st.session_state.stage == "searching":
 
     from sources import route_and_search
     from memory import CitationRegistry, deduplicate, build_results_summary
-    from research_agent import iterative_deepen
+    from research_agent import (
+        iterative_deepen,
+        collect_empirical_paper_sources,
+        InsufficientDirectEmpiricalSourcesError,
+        PaperResearchError,
+    )
 
     registry = CitationRegistry()
 
-    status.markdown("**Routing queries to academic, news, and sentiment sources...**")
-    progress.progress(20)
-    docs = route_and_search(st.session_state.queries)
-    docs = deduplicate(docs)
+    try:
+        if st.session_state.output_format == "paper":
+            # Paper pipeline: exact-entity academic sources with JSON relevance gate + retries.
+            status.markdown("**Extracting exact core entities and target mechanism from title...**")
+            progress.progress(15)
 
-    status.markdown(f"**Found {len(docs)} unique documents. Running iterative deepening...**")
-    progress.progress(50)
-    docs = iterative_deepen(st.session_state.topic, docs, registry)
-    docs = deduplicate(docs)
+            from research_agent import extract_paper_topic_spec
+            paper_spec = extract_paper_topic_spec(st.session_state.topic)
 
-    status.markdown(f"**Total: {len(docs)} documents. Building citation registry...**")
-    progress.progress(80)
-    build_results_summary(docs, registry)
+            st.session_state.paper_spec = paper_spec
+            st.markdown(f"**Core entities:** {', '.join(paper_spec['core_entities'])}  |  **Mechanism:** {paper_spec['target_mechanism']}")
 
-    st.session_state.docs = docs
-    st.session_state.registry = registry
-    st.session_state.metrics["docs"] = len(docs)
+            status.markdown("**Running Tavily academic search (include_domains: peer-reviewed repositories) with Groq JSON relevance gate...**")
+            progress.progress(35)
+            docs = collect_empirical_paper_sources(st.session_state.topic, paper_spec, st.session_state.queries)
+            docs = deduplicate(docs)
 
-    progress.progress(100)
-    status.markdown(f"✅ **{len(docs)} sources collected and indexed.**")
+            # Register every qualifying doc in the citation registry
+            for doc in docs:
+                registry.register(doc)
+
+            status.markdown(f"**Found {len(docs)} directly relevant empirical studies.**")
+            progress.progress(80)
+        else:
+            # Brief / Script pipeline: generic multi-source search.
+            status.markdown("**Routing queries to academic, news, and sentiment sources...**")
+            progress.progress(20)
+            docs = route_and_search(st.session_state.queries)
+            docs = deduplicate(docs)
+
+            status.markdown(f"**Found {len(docs)} unique documents. Running iterative deepening...**")
+            progress.progress(50)
+            docs = iterative_deepen(st.session_state.topic, docs, registry)
+            docs = deduplicate(docs)
+
+            status.markdown(f"**Total: {len(docs)} documents. Building citation registry...**")
+            progress.progress(80)
+            build_results_summary(docs, registry)
+
+        st.session_state.docs = docs
+        st.session_state.registry = registry
+        st.session_state.metrics["docs"] = len(docs)
+
+        progress.progress(100)
+        status.markdown(f"✅ **{len(docs)} sources collected and indexed.**")
+
+    except InsufficientDirectEmpiricalSourcesError as e:
+        st.error(f"🛑 **Paper generation halted.** {e}")
+        st.info("The paper requires at least 3 directly relevant empirical studies measuring ALL exact core entities and the target mechanism from your title. No paper was generated with tangential or substituted content.")
+        st.session_state.stage = "input"
+        st.session_state.queries = []
+        import time; time.sleep(2)
+        st.rerun()
+    except PaperResearchError as e:
+        st.error(f"🛑 **Paper research failed.** {e}")
+        st.session_state.stage = "input"
+        st.session_state.queries = []
+        import time; time.sleep(2)
+        st.rerun()
 
     # Show source breakdown
     st.markdown("#### 📚 Sources Found")
@@ -472,7 +516,8 @@ elif st.session_state.stage == "synthesizing":
         st.session_state.topic,
         st.session_state.verified_research,
         st.session_state.registry,
-        st.session_state.output_format
+        st.session_state.output_format,
+        st.session_state.get("paper_spec"),
     )
 
     status.markdown("**Running hallucination check...**")
