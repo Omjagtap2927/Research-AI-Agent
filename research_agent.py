@@ -218,10 +218,10 @@ def run_agent(topic: str, output_format: str = "brief") -> str:
     print(f"   Total after deepening: {len(docs)} documents.")
 
     # 5. Filter irrelevant docs, build citation-tracked summary
-    topic_words = set(topic.lower().split())
+    topic_words = [w.lower() for w in topic.split() if len(w) > 3]
     relevant_docs = [
         d for d in docs
-        if any(w in (d.get("title", "") + d.get("content", "")).lower() for w in topic_words if len(w) > 3)
+        if sum(1 for w in topic_words if w in (d.get("title", "") + d.get("content", "")).lower()) >= max(1, len(topic_words) // 2)
     ] or docs  # fallback to all docs if filter removes everything
     results_summary = build_results_summary(relevant_docs[:8], registry)
 

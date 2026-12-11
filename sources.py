@@ -10,20 +10,28 @@ tavily = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
 def search_academic(query: str) -> list[dict]:
     results = []
 
-    # arXiv
+    # arXiv — search title AND abstract specifically
     try:
         url = "http://export.arxiv.org/api/query"
-        resp = requests.get(url, params={"search_query": f"all:{query}", "max_results": 3}, timeout=10)
+        # Use title+abstract search for precision, not 'all' which includes unrelated fields
+        arxiv_query = f'ti:"{query}" OR abs:"{query}"'
+        resp = requests.get(url, params={"search_query": arxiv_query, "max_results": 3, "sortBy": "relevance"}, timeout=10)
         root = ET.fromstring(resp.text)
         ns = {"atom": "http://www.w3.org/2005/Atom"}
         for entry in root.findall("atom:entry", ns):
-            results.append({
-                "title": entry.find("atom:title", ns).text.strip(),
-                "url": entry.find("atom:id", ns).text.strip(),
-                "content": (entry.find("atom:summary", ns).text or "").strip()[:800],
-                "source_type": "academic",
-                "domain": "arxiv"
-            })
+            title = entry.find("atom:title", ns).text.strip()
+            summary = (entry.find("atom:summary", ns).text or "").strip()
+            # Only include if query words appear in title or summary
+            query_words = [w.lower() for w in query.split() if len(w) > 3]
+            combined = (title + " " + summary).lower()
+            if sum(1 for w in query_words if w in combined) >= max(1, len(query_words) // 2):
+                results.append({
+                    "title": title,
+                    "url": entry.find("atom:id", ns).text.strip(),
+                    "content": summary[:800],
+                    "source_type": "academic",
+                    "domain": "arxiv"
+                })
     except Exception:
         pass
 
