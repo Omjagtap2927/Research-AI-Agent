@@ -11,13 +11,13 @@ tavily = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
 ACADEMIC_DOMAINS = [
     "arxiv.org",
     "semanticscholar.org",
-    "scholar.google.com",
     "wiley.com",
     "springer.com",
     "sciencedirect.com",
     "jstor.org",
     "nber.org",
     "ncbi.nlm.nih.gov",
+    "eric.ed.gov",
 ]
 
 
@@ -157,7 +157,7 @@ def search_academic_tavily(
         resp = tavily.search(
             query=full_query,
             max_results=8,
-            search_depth="advanced",
+            search_depth="basic",
             include_domains=ACADEMIC_DOMAINS,
         )
         for r in resp.get("results", []):

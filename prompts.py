@@ -36,6 +36,35 @@ Example response:
 Do not broaden the population or substitute adjacent policy areas.
 """
 
+PAPER_RELEVANCE_GATE_BATCHED_PROMPT = """
+Act as a strict evidence screener for a research paper titled "{topic}".
+
+Exact core entities/population: {core_entities}
+Exact target mechanism: {target_mechanism}
+
+You will receive multiple candidate sources. Score each source from 0 to 10 based STRICTLY on whether it contains DIRECT EMPIRICAL EVIDENCE about ALL of the exact core entities and the exact target mechanism named in the title.
+
+Penalize heavily (score 0-3) any source that:
+- Discusses adjacent domains (general engineering enrollment, teacher prep, broad DEI policy, K-12 news, conference-board reports, etc.)
+- Is general policy news, opinion, or commentary
+- Is about a different population or different mechanism entirely
+- Is a conceptual paper without empirical data
+
+Give "direct_empirical_data": true ONLY when the source itself reports original empirical data or a clearly described empirical analysis directly measuring the specified entities and mechanism.
+
+Return ONLY JSON:
+{
+  "scores": {
+    "0": {"score": 0-10, "direct_empirical_data": true/false, "reason": "brief reason"},
+    "1": {"score": 0-10, "direct_empirical_data": true/false, "reason": "brief reason"},
+    ...
+  }
+}
+
+Sources to score:
+{sources}
+"""
+
 PAPER_RELEVANCE_SCORE_PROMPT = """
 Act as a strict evidence screener for a research paper titled "{topic}".
 

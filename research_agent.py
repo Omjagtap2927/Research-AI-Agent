@@ -196,42 +196,88 @@ def build_paper_queries(topic: str, topic_spec: dict, retry: int = 0) -> list[di
     return queries
 
 
-def _paper_source_score(topic: str, topic_spec: dict, doc: dict) -> tuple[float, bool, str]:
-    if doc.get("source_type") != "academic":
-        return 0, False, "Non-academic source excluded."
+def _paper_relevance_gate_batched(
+    topic: str,
+    topic_spec: dict,
+    docs: list[dict],
+) -> list[dict]:
+    """Score all Tavily results in a single batched Groq JSON call.
 
-    scope_terms = topic_spec["core_entities"] + [topic_spec["target_mechanism"]]
-    searchable_text = f"{doc.get('title', '')} {doc.get('content', '')}"
-    normalized_text = set(re.findall(r"[a-z0-9]+", searchable_text.lower()))
-    for term in scope_terms:
-        term_tokens = re.findall(r"[a-z0-9]+", term.lower())
-        if not term_tokens or not all(token in normalized_text for token in term_tokens):
-            return 0, False, f"Missing exact scope term: {term}."
+    Uses ``llama-3.1-8b-instant`` with ``response_format={"type": "json_object"}``.
+    Returns docs scoring >= 7, each with ``relevance_score`` and
+    ``relevance_reason`` attached.
+    """
+    if not docs:
+        return []
 
-    prompt = PAPER_RELEVANCE_SCORE_PROMPT.format(
+    core_entities = ", ".join(topic_spec["core_entities"])
+    target_mechanism = topic_spec["target_mechanism"]
+
+    sources_block = []
+    for i, doc in enumerate(docs):
+        sources_block.append(
+            f"Source {i}:\n"
+            f"  Title: {doc.get('title','')}\n"
+            f"  URL: {doc.get('url','')}\n"
+            f"  Content: {doc.get('content','')[:1500]}\n"
+        )
+    sources_text = "\n".join(sources_block)
+
+    prompt = PAPER_RELEVANCE_GATE_BATCHED_PROMPT.format(
         topic=topic,
-        core_entities=", ".join(topic_spec["core_entities"]),
-        target_mechanism=topic_spec["target_mechanism"],
-        title=doc.get("title", ""),
-        source_type=doc.get("source_type", ""),
-        url=doc.get("url", ""),
-        content=doc.get("content", "")[:4000],
+        core_entities=core_entities,
+        target_mechanism=target_mechanism,
+        sources=sources_text,
     )
-    parsed = _parse_json(_invoke(prompt))
-    if not isinstance(parsed, dict):
-        return 0, False, "Relevance scorer returned an invalid response."
 
-    score = parsed.get("score")
-    direct_empirical_data = parsed.get("direct_empirical_data")
-    reason = parsed.get("reason", "")
-    if (
-        isinstance(score, bool)
-        or not isinstance(score, (int, float))
-        or not 0 <= score <= 10
-        or direct_empirical_data is not True
-    ):
-        return 0, False, str(reason) or "No direct empirical evidence confirmed."
-    return float(score), score >= 7, str(reason)
+    client = _groq_json_client()
+    parsed = None
+    for attempt in range(3):
+        try:
+            resp = client.chat.completions.create(
+                model="llama-3.1-8b-instant",
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.1,
+                response_format={"type": "json_object"},
+            )
+            parsed = _parse_json(resp.choices[0].message.content or "")
+            break
+        except RateLimitError:
+            if attempt < 2:
+                time.sleep(20 * (attempt + 1))
+            else:
+                raise
+
+    if not isinstance(parsed, dict) or "scores" not in parsed:
+        # Fallback: per-doc scoring if batched call fails.
+        qualified = []
+        for doc in docs:
+            score, eligible, reason = _paper_source_score_json(topic, topic_spec, doc)
+            doc["relevance_score"] = score
+            doc["relevance_reason"] = reason
+            if eligible:
+                qualified.append(doc)
+        return qualified
+
+    score_map = parsed.get("scores", {})
+    qualified = []
+    for i, doc in enumerate(docs):
+        entry = score_map.get(str(i), score_map.get(i, {}))
+        if not isinstance(entry, dict):
+            continue
+        score = entry.get("score", 0)
+        direct = entry.get("direct_empirical_data", False)
+        reason = entry.get("reason", "")
+        try:
+            score = float(score)
+        except (TypeError, ValueError):
+            score = 0.0
+        doc["relevance_score"] = score
+        doc["relevance_reason"] = reason
+        if score >= 7 and direct is True:
+            qualified.append(doc)
+
+    return qualified
 
 
 def collect_empirical_paper_sources(
@@ -255,29 +301,26 @@ def collect_empirical_paper_sources(
 
     qualified_by_url = {}
     seen_urls = set()
-    for retry in range(3):
+    for retry in range(2):  # initial + 1 retry
         queries = initial_queries if retry == 0 else build_paper_queries(topic, topic_spec, retry)
         candidates = deduplicate(route_and_search(queries))
-        for doc in candidates:
+        # Filter out non-academic results from arXiv/Semantic Scholar direct calls
+        # that could slip past Tavily's include_domains.
+        candidates = [d for d in candidates if d.get("source_type") == "academic"]
+        # Single batched Groq relevance gate BEFORE paper generation.
+        qualified = _paper_relevance_gate_batched(topic, topic_spec, candidates)
+        for doc in qualified:
             url = doc.get("url", "")
             if not url or url in seen_urls:
                 continue
             seen_urls.add(url)
-            # Groq JSON-mode relevance gate (response_format={"type": "json_object"}).
-            score, eligible, reason = _paper_source_score_json(topic, topic_spec, doc)
-            doc["relevance_score"] = score
-            doc["relevance_reason"] = reason
-            if eligible:
-                qualified_by_url[url] = doc
+            qualified_by_url[url] = doc
         if len(qualified_by_url) >= 3:
             return list(qualified_by_url.values())
 
-    # Halt: fewer than 3 direct empirical sources after all retries.
+    # Halt: fewer than 3 direct empirical sources after retry.
     raise InsufficientDirectEmpiricalSourcesError(
-        "Insufficient direct empirical sources found: "
-        f"{len(qualified_by_url)} qualifying studies after 2 refined search retries; "
-        "at least 3 are required. Paper generation halted to prevent topic drift "
-        "and tangential source substitution."
+        "Insufficient direct empirical sources found for this exact title"
     )
 
 
