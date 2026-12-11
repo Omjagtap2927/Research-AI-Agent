@@ -43,10 +43,20 @@ def _invoke(prompt: str, retries: int = 3) -> str:
 
 
 def _parse_json(text: str):
+    """Parse JSON from LLM output, tolerating markdown code fences and extra prose."""
+    if not text:
+        return None
+    # Strip markdown code fences if present.
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
     try:
-        start = text.find("[") if "[" in text else text.find("{")
-        end = text.rfind("]") + 1 if "[" in text else text.rfind("}") + 1
-        return json.loads(text[start:end])
+        start = cleaned.find("[") if "[" in cleaned else cleaned.find("{")
+        end = cleaned.rfind("]") + 1 if "[" in cleaned else cleaned.rfind("}") + 1
+        if start == -1 or end <= 0:
+            return None
+        return json.loads(cleaned[start:end])
     except Exception:
         return None
 
@@ -132,7 +142,7 @@ class InsufficientDirectEmpiricalSourcesError(PaperResearchError):
 
 def extract_paper_topic_spec(topic: str) -> dict:
     prompt = PAPER_TOPIC_EXTRACTION_PROMPT.format(topic=topic)
-    parsed = _parse_json(_invoke(prompt))
+    parsed = _parse_json(_groq_json_invoke(prompt))
     if not isinstance(parsed, dict):
         raise PaperResearchError("Could not extract a reliable research scope from the title.")
 
