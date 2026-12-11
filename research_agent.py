@@ -560,7 +560,7 @@ def interactive_session(topic: str, output_format: str = "brief"):
 
 if __name__ == "__main__":
     topic = input("Enter research topic: ").strip()
-    fmt = input("Output format — 'brief' or 'script': ").strip().lower()
-    if fmt not in ("brief", "script"):
+    fmt = input("Output format — 'brief', 'script', or 'paper': ").strip().lower()
+    if fmt not in ("brief", "script", "paper"):
         fmt = "brief"
     interactive_session(topic, fmt)

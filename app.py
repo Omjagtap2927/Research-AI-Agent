@@ -316,7 +316,7 @@ elif st.session_state.stage == "plan":
     if not st.session_state.queries:
         with st.spinner("Decomposing topic into targeted queries..."):
             from research_agent import decompose_topic
-            queries = decompose_topic(st.session_state.topic)
+            queries = decompose_topic(st.session_state.topic, st.session_state.output_format)
             if not queries:
                 queries = [
                     {"query": f"{st.session_state.topic} overview", "angle": "General", "source_type": "general"},
@@ -431,13 +431,11 @@ elif st.session_state.stage == "searching":
         st.info("The paper requires at least 3 directly relevant empirical studies measuring ALL exact core entities and the target mechanism from your title. No paper was generated with tangential or substituted content.")
         st.session_state.stage = "input"
         st.session_state.queries = []
-        import time; time.sleep(2)
         st.rerun()
     except PaperResearchError as e:
         st.error(f"🛑 **Paper research failed.** {e}")
         st.session_state.stage = "input"
         st.session_state.queries = []
-        import time; time.sleep(2)
         st.rerun()
 
     # Show source breakdown
@@ -456,7 +454,6 @@ elif st.session_state.stage == "searching":
         st.warning("No sources found. Try a different topic or check your Tavily API key.")
 
     st.session_state.stage = "verifying"
-    import time; time.sleep(1)
     st.rerun()
 
 
